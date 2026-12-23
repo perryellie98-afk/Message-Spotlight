@@ -1,0 +1,70 @@
+# Message Spotlight v0.1 — Android prototype
+
+**Downloads:** [Installable APK](Message-Spotlight-v0.1.apk?raw=true) · [Source ZIP](Message-Spotlight-source.zip?raw=true)
+
+> Experimental prototype. Compiled and signature-verified, but not yet tested on a physical Samsung device.
+
+A small native Java Android app to make personal messages easier to notice on the Samsung lock screen. No root, ADB permissions, network access, accessibility service, or SMS read permission. Android 8+ (API 26), targeted at Android 15 / API 35. Tested at compile-time and with classifier tests, **not yet run on a physical Galaxy or emulator**.
+
+## Why a separate app?
+
+Android grants explicitly approved NotificationListenerService apps a view of incoming notifications. They can post their own notifications, but cannot rewrite other apps' original cards or instruct Samsung SystemUI to disable grouping. Spotlight publishes its own reminders; Discord and SMS originals remain untouched. Android's automatic grouping and One UI's renderer still apply.
+
+Supported:
+- Discord direct message category: channel ID directMessages or English display name "Direct messages". The ID is documented by unofficial Discord protocol documentation and may change; Discord's own support confirms separate categories. Never assume a generic Discord message is a DM.
+- Google Messages, Samsung Messages, and the Android default SMS app: message-category notifications (category msg), or verified user-supplied channel IDs.
+- Other apps, server messages, calls, ongoing notifications, summaries, and secret notifications are not mirrored.
+
+Default mode maintains **one independent Spotlight card per source type**, with the most recent notification and count of active matching original cards. Counts are not a read receipt. Tap opens the last source notification using its original PendingIntent when available, or launches its source app. In individual mode, each eligible source notification key receives its own mirror and a unique explicit group key. This is an experiment, not a guaranteed way to prevent Android grouping. If the source uses one notification for many messages, Spotlight can't recover notifications that never existed individually.
+
+## Install and test (Samsung)
+1. Open the signed APK file on the phone if you are comfortable with sideloaded apps. It is a local prototype, not a Play Store release and not a security-audited app. Do not disable Play Protect or override a malware warning. Samsung Auto Blocker may prevent installation; if so, stop and review the security settings/risk first.
+2. Open Message Spotlight. Use the first button to approve notification access for Spotlight. Android may restrict this permission for sideloaded apps; review Google's warning. You are granting broad access. If you decide not to grant it, the app cannot mirror real messages.
+3. Allow Spotlight notifications. Keep Discord DMs and texts selected and turn Enable Message Spotlight on. Leave private previews off initially.
+4. Send two sample cards, lock the phone, and inspect how One UI displays them. Then send four sample cards to test unique group IDs. These samples require posting permission but not listener access.
+5. Clear the sample cards. Ask someone to send a real Discord DM, a server notification, and a text (while the phone is locked and the relevant app isn't foregrounded). A separate Spotlight DM card and Text message card should appear; a server message must not create a Spotlight card.
+6. Tap an alert to test opening its source. Dismiss a source notification; its matching mirror should disappear (or the active count should decrease). Swipe away a mirror; the original should remain.
+7. Enable Individual cards, then repeat with multiple source notifications. If Samsung still stacks them, switch back to default mode; there is no supported guarantee of unstacking without system modifications.
+8. If a real message is missed, reopen Spotlight and Refresh connection and channel info. Confirm the observed channel ID belongs only to that class of messages, paste it into the relevant extra channel IDs setting, save, then send a fresh message. Do not whitelist a shared category that also contains non-message alerts.
+9. If previews are wanted, enable that switch and review Spotlight's own lock-screen notification settings. Do not enable if you want sensitive information to remain private.
+
+The channels use normal importance with no sound/vibration by default (adjust through Android settings if desired). Original alerts are untouched, so the tradeoff is duplicate cards. Spotlight won't backfill old notifications after start, process restart, or configuration changes. If it stops mirroring, confirm listener connection and notification permissions. Disable mirroring or revoke notification access to stop it; uninstall to remove the app and its notifications.
+
+## Privacy and limits
+Android notification-access permission allows visibility into notifications from many apps. This prototype filters package names immediately; it has no INTERNET permission, no analytics, no external dependencies and does not write message text to disk. By default Spotlight displays generic reminders; optional previews use text exposed by the original notification, held only in RAM by Spotlight and posted to Android's notification system. Android itself may retain its notification history. Original secret notifications are skipped. Redacted public versions hide preview content on a locked device when Android hides sensitive content. A user's Spotlight settings can differ from the original app, so keep previews off if unsure. Android may restrict/redact sensitive text such as OTPs; Spotlight does not bypass that. Channel metadata (including conversation/channel labels) is held temporarily in RAM, and settings store only flags and manually supplied channel IDs.
+
+This is a prototype, not an accessibility-critical or emergency notification replacement. Do not rely on it instead of the original messages, which remain in place. No real device testing has occurred. The experimental mode may still group, notifications may come late or be missed, and source pending intents may expire. The APK is signed using a locally generated prototype key; future independently signed builds require uninstalling this version first. The private signing key is not distributed. Do not disable device-wide security protections for the prototype.
+
+## Build
+Option A: open this directory in Android Studio with SDK 35 and JDK 17+. Sync Gradle (Android Gradle Plugin 8.7.3), then Build > Build Bundle(s) / APK(s) > Build APK(s). There is no Gradle wrapper; use Android Studio's compatible Gradle installation (Gradle 8.9 for AGP 8.7).
+
+Option B: build-local.sh uses official SDK tools directly, without Gradle:
+```sh
+keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Local Prototype"
+ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" \
+BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" \
+SIGNING_KEYSTORE="$PWD/debug.jks" ./build-local.sh
+```
+The resulting APK is in build/local/. This debug keystore setup is only for your own test builds; protect keys for release signing.
+
+## Validation
+- 17 pure Java classifier test cases passed, covering direct messages, server notifications, SMS packages, explicit overrides, ignored summaries/ongoing/secret notifications, and unrelated apps.
+- Full Java source compiled against the official SDK 35 android.jar. Resources compiled and linked with aapt2, DEX created with d8, APK aligned and signed. APK Signature Scheme v2/v3 verification succeeded.
+- To repeat classifier tests using JDK 17 or later:
+```sh
+mkdir -p build/test
+javac -d build/test app/src/main/java/com/messagespotlight/app/Rules.java tests/RulesTest.java
+java -cp build/test com.messagespotlight.app.RulesTest
+```
+- Samsung lock-screen appearance, exact current notification channels, SMS category, tap behavior, permission workflow and real-world connection stability remain unverified.
+
+## Research
+- Android NotificationListenerService: https://developer.android.com/reference/android/service/notification/NotificationListenerService
+- Android notification grouping: https://developer.android.com/develop/ui/compose/notifications
+- Notification.Builder: https://developer.android.com/reference/android/app/Notification.Builder
+- Android notification permissions: https://developer.android.com/develop/ui/compose/notifications/notification-permission
+- Samsung notification settings: https://www.samsung.com/us/support/answer/ANS10002524/
+- Discord Android notification settings: https://support.discord.com/hc/en-us/articles/218892547--Mobile-Notifications-Settings-101
+- Unofficial Discord channel identifiers: https://docs.discord.foundation/topics/push-notifications
+- Android restricted settings: https://support.google.com/android/answer/12623953
+- Samsung sideloading and Auto Blocker: https://www.samsung.com/us/support/troubleshoot/TSG10001914/
