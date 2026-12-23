@@ -49,6 +49,9 @@ public class MainActivity extends Activity {
         heading("Lock screen widget", 22);
         body("One UI grouped our test notifications. This widget renders separate rows instead. Add it with Samsung Good Lock → LockStar → App widgets, if supported.");
         toggle("Enable live message widget", "widget_enabled", false);
+        toggle("Compact one-line widget rows", "widget_compact", true);
+        toggle("Translucent widget cards", "widget_translucent", true);
+        body("Compact uses one readable line per alert. Switch it off for the original, more detailed two-line cards. Resize or move the widget in LockStar to suit your wallpaper.");
         body("Privacy: widget previews may be visible to anyone on the locked screen, independently of normal notification privacy. Leave this off if you keep messages private.");
         toggle("Show sender and message in widget", "widget_preview", false);
         button("Show four sample widget rows", () -> {

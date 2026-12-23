@@ -48,7 +48,10 @@ public class SpotlightWidget extends AppWidgetProvider {
         PendingIntent settings = PendingIntent.getActivity(c, 470, new Intent(c,MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         List<Row> rows = live;
-        boolean enabled = Spotlight.prefs(c).getBoolean("widget_enabled",false);
+        SharedPreferences prefs = Spotlight.prefs(c);
+        boolean enabled = prefs.getBoolean("widget_enabled",false);
+        boolean compact = prefs.getBoolean("widget_compact",true);
+        boolean translucent = prefs.getBoolean("widget_translucent",true);
         if (demo) {
             rows = Arrays.asList(
                 new Row("Text message","Sample from Alex",System.currentTimeMillis(),settings),
@@ -58,12 +61,17 @@ public class SpotlightWidget extends AppWidgetProvider {
         } else if (!enabled || !SpotlightListener.connected) rows = Collections.emptyList();
         int height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
         // Some hosts don't report dimensions; use two rows in small sizes and four when expanded.
-        int max = height > 0 ? Math.max(1,Math.min(4,(height-28)/53)) : 4;
+        int max = height > 0 ? Math.max(1,Math.min(4,(height-24)/(compact?32:53))) : 4;
         int count = Math.min(max, rows.size());
-        RemoteViews v = new RemoteViews(c.getPackageName(),R.layout.spotlight_widget);
-        v.setTextViewText(R.id.widget_header,(demo?"Sample alerts":"Messages") + (rows.isEmpty()?"":" · "+ count +" of "+rows.size()));
+        if (!demo && enabled && SpotlightListener.connected && rows.isEmpty()) translucent = true;
+        int layout = compact ? (translucent ? R.layout.spotlight_widget_compact_translucent : R.layout.spotlight_widget_compact)
+                : (translucent ? R.layout.spotlight_widget_translucent : R.layout.spotlight_widget);
+        RemoteViews v = new RemoteViews(c.getPackageName(),layout);
+        v.setTextViewText(R.id.widget_header,(demo?"Sample alerts":"Messages") + (rows.isEmpty()?"":" · "+ count +"/"+rows.size()));
+        boolean emptyLive = !demo && enabled && SpotlightListener.connected && rows.isEmpty();
+        v.setViewVisibility(R.id.widget_header,emptyLive?View.GONE:View.VISIBLE);
         v.setOnClickPendingIntent(R.id.widget_header,settings);
-        v.setViewVisibility(R.id.widget_empty,count==0?View.VISIBLE:View.GONE);
+        v.setViewVisibility(R.id.widget_empty,count==0 && !emptyLive ? View.VISIBLE:View.GONE);
         String empty = !enabled ? "Tap to enable live messages" : !SpotlightListener.connected ? "Tap to check notification access" : "No new personal message alerts";
         v.setTextViewText(R.id.widget_empty,empty);
         v.setOnClickPendingIntent(R.id.widget_empty,settings);
@@ -74,8 +82,18 @@ public class SpotlightWidget extends AppWidgetProvider {
                 continue;
             }
             Row row = rows.get(i);
-            v.setTextViewText(TITLE[i],row.title + " · " + DateFormat.getTimeFormat(c).format(new Date(row.time)));
-            v.setTextViewText(DETAIL[i],row.detail);
+            String time = DateFormat.getTimeFormat(c).format(new Date(row.time));
+            if (compact) {
+                String source = row.title.equals("Text message") ? "Text" : "Discord";
+                String description = row.detail.equals("New message notification") ? time : row.detail.replaceFirst("^Sample from ","");
+                v.setTextViewText(TITLE[i],source + " · " + description);
+                v.setTextViewText(DETAIL[i],"");
+                v.setViewVisibility(DETAIL[i],View.GONE);
+            } else {
+                v.setTextViewText(TITLE[i],row.title + " · " + time);
+                v.setTextViewText(DETAIL[i],row.detail);
+                v.setViewVisibility(DETAIL[i],View.VISIBLE);
+            }
             v.setOnClickPendingIntent(ROW[i],row.action==null?settings:row.action);
         }
         manager.updateAppWidget(id,v);
