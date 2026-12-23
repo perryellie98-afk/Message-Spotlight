@@ -14,7 +14,7 @@ public class SpotlightListener extends NotificationListenerService {
     private final Map<String, Entry> active = new LinkedHashMap<>();
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener change = (p, k) -> {
-        if ("widget_compact".equals(k) || "widget_translucent".equals(k)) SpotlightWidget.updateAll(this);
+        if ("widget_compact".equals(k) || "widget_translucent".equals(k) || "widget_two_columns".equals(k) || "widget_header".equals(k)) SpotlightWidget.updateAll(this);
         else if (!"".equals(k)) reset();
     };
 

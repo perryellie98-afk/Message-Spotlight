@@ -50,7 +50,9 @@ public class SpotlightWidget extends AppWidgetProvider {
         List<Row> rows = live;
         SharedPreferences prefs = Spotlight.prefs(c);
         boolean enabled = prefs.getBoolean("widget_enabled",false);
-        boolean compact = prefs.getBoolean("widget_compact",true);
+        boolean twoColumns = prefs.getBoolean("widget_two_columns",true);
+        boolean compact = twoColumns || prefs.getBoolean("widget_compact",true);
+        boolean showHeader = prefs.getBoolean("widget_header",true);
         boolean translucent = prefs.getBoolean("widget_translucent",true);
         if (demo) {
             rows = Arrays.asList(
@@ -61,22 +63,30 @@ public class SpotlightWidget extends AppWidgetProvider {
         } else if (!enabled || !SpotlightListener.connected) rows = Collections.emptyList();
         int height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
         // Some hosts don't report dimensions; use two rows in small sizes and four when expanded.
-        int max = height > 0 ? Math.max(1,Math.min(4,(height-24)/(compact?32:53))) : 4;
+        int headerSpace = showHeader ? 24 : 8;
+        int rowsThatFit = height > 0 ? Math.max(1,(height-headerSpace)/(compact?32:53)) : 4;
+        int max = Math.min(4,rowsThatFit*(twoColumns?2:1));
         int count = Math.min(max, rows.size());
         if (!demo && enabled && SpotlightListener.connected && rows.isEmpty()) translucent = true;
-        int layout = compact ? (translucent ? R.layout.spotlight_widget_compact_translucent : R.layout.spotlight_widget_compact)
+        int layout = twoColumns ? (translucent ? R.layout.spotlight_widget_grid_translucent : R.layout.spotlight_widget_grid)
+                : compact ? (translucent ? R.layout.spotlight_widget_compact_translucent : R.layout.spotlight_widget_compact)
                 : (translucent ? R.layout.spotlight_widget_translucent : R.layout.spotlight_widget);
         RemoteViews v = new RemoteViews(c.getPackageName(),layout);
         v.setTextViewText(R.id.widget_header,(demo?"Sample alerts":"Messages") + (rows.isEmpty()?"":" · "+ count +"/"+rows.size()));
         boolean emptyLive = !demo && enabled && SpotlightListener.connected && rows.isEmpty();
-        v.setViewVisibility(R.id.widget_header,emptyLive?View.GONE:View.VISIBLE);
+        v.setViewVisibility(R.id.widget_header,(!emptyLive && (showHeader || rows.size()>count))?View.VISIBLE:View.GONE);
+        if (twoColumns) {
+            v.setViewVisibility(R.id.grid_line1,count>0?View.VISIBLE:View.GONE);
+            v.setViewVisibility(R.id.grid_line2,count>2?View.VISIBLE:View.GONE);
+        }
         v.setOnClickPendingIntent(R.id.widget_header,settings);
         v.setViewVisibility(R.id.widget_empty,count==0 && !emptyLive ? View.VISIBLE:View.GONE);
         String empty = !enabled ? "Tap to enable live messages" : !SpotlightListener.connected ? "Tap to check notification access" : "No new personal message alerts";
         v.setTextViewText(R.id.widget_empty,empty);
         v.setOnClickPendingIntent(R.id.widget_empty,settings);
         for(int i=0;i<4;i++) {
-            v.setViewVisibility(ROW[i], i<count?View.VISIBLE:View.GONE);
+            int visibility = i<count ? View.VISIBLE : (twoColumns && i%2==1 && i==count ? View.INVISIBLE : View.GONE);
+            v.setViewVisibility(ROW[i],visibility);
             if(i>=count) {
                 v.setTextViewText(TITLE[i],""); v.setTextViewText(DETAIL[i],""); v.setOnClickPendingIntent(ROW[i],settings);
                 continue;
@@ -84,7 +94,7 @@ public class SpotlightWidget extends AppWidgetProvider {
             Row row = rows.get(i);
             String time = DateFormat.getTimeFormat(c).format(new Date(row.time));
             if (compact) {
-                String source = row.title.equals("Text message") ? "Text" : "Discord";
+                String source = row.title.equals("Text message") ? "Text" : (twoColumns ? "DM" : "Discord");
                 String description = row.detail.equals("New message notification") ? time : row.detail.replaceFirst("^Sample from ","");
                 v.setTextViewText(TITLE[i],source + " · " + description);
                 v.setTextViewText(DETAIL[i],"");
@@ -94,6 +104,7 @@ public class SpotlightWidget extends AppWidgetProvider {
                 v.setTextViewText(DETAIL[i],row.detail);
                 v.setViewVisibility(DETAIL[i],View.VISIBLE);
             }
+            v.setContentDescription(ROW[i],row.title + " · " + time + " · " + row.detail);
             v.setOnClickPendingIntent(ROW[i],row.action==null?settings:row.action);
         }
         manager.updateAppWidget(id,v);
