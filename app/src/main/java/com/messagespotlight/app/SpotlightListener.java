@@ -41,11 +41,16 @@ public class SpotlightListener extends NotificationListenerService {
     private final Map<String, Entry> active = new LinkedHashMap<>();
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener change = (p, k) -> {
-        if ("widget_compact".equals(k) || "widget_translucent".equals(k) || "widget_two_columns".equals(k) || "widget_header".equals(k) || "widget_tap_preview".equals(k)) SpotlightWidget.updateAll(this);
+        if (k != null && k.startsWith("banner_")) FloatingBanners.reconcile(this);
+        else if ("widget_compact".equals(k) || "widget_translucent".equals(k) || "widget_two_columns".equals(k) || "widget_header".equals(k) || "widget_tap_preview".equals(k)) SpotlightWidget.updateAll(this);
         else if ("widget_priority".equals(k)) refreshWidget();
         else if ("widget_excluded".equals(k)) {
             Set<String> excluded = p.getStringSet("widget_excluded",Collections.emptySet());
-            active.values().removeIf(e->e.kind==Rules.Kind.OTHER && excluded.contains(e.pkg));
+            active.values().removeIf(e->{
+                boolean match=e.kind==Rules.Kind.OTHER && excluded.contains(e.pkg);
+                if(match)FloatingBanners.remove(this,e.key);
+                return match;
+            });
             refreshWidget();
         }
         else if (!"".equals(k)) reset();
@@ -76,6 +81,7 @@ public class SpotlightListener extends NotificationListenerService {
         super.onDestroy();
     }
     private void reset() {
+        FloatingBanners.hideAll(this);
         active.clear();
         SpotlightWidget.setLive(this,Collections.emptyList());
         for (StatusBarNotification n : Spotlight.manager(this).getActiveNotifications()) {
@@ -152,12 +158,27 @@ public class SpotlightListener extends NotificationListenerService {
         active.remove(e.key);
         active.put(e.key, e);
         if (widget) refreshWidget();
+        if (widget && ranked && rank.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT
+                && rank.matchesInterruptionFilter() && (previous==null || previous.time!=e.time)) {
+            String detail = kind==Rules.Kind.OTHER?"New notification":"New message notification";
+            if (prefs.getBoolean("banner_enabled",false) && prefs.getBoolean("banner_preview",false) && FloatingBanners.canShow(this)) {
+                Bundle extras=n.extras;
+                if(extras!=null) {
+                    String title=safe(extras.getCharSequence(Notification.EXTRA_TITLE));
+                    String text=safe(extras.getCharSequence(Notification.EXTRA_TEXT));
+                    String value=title.isEmpty()?text:title+(text.isEmpty()?"":" — "+text);
+                    if(!value.isEmpty())detail=value;
+                }
+            }
+            FloatingBanners.offer(this,new SpotlightWidget.Row(e.widgetTitle,detail,e.time,e.action,e.pkg,e.kind==Rules.Kind.OTHER,e.key,e.clearable));
+        }
         if (mirror && e.kind != Rules.Kind.OTHER) publish(e.kind, e, true);
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn != null) remove(sbn.getKey());
     }
     private void remove(String key) {
+        FloatingBanners.remove(this,key);
         Entry old = active.remove(key);
         if (old == null || prefs == null) return;
         refreshWidget();

@@ -5,6 +5,7 @@ import android.app.*;
 import android.content.*;
 import android.os.*;
 import android.provider.Settings;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.*;
@@ -46,6 +47,32 @@ public class MainActivity extends Activity {
             else openSettings();
         });
         body("Notification access is broad. Spotlight processes eligible alerts from your chosen sources, never dismisses originals unless you explicitly tap Clear, and has no internet permission.");
+        heading("Floating banners while unlocked", 22);
+        body("Optional: show compact Spotlight alerts above other apps when the screen is on and unlocked. Android requires separate permission. Original app notification banners may still appear.");
+        button("Allow display over other apps", () -> {
+            try {startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
+            catch (ActivityNotFoundException ex){Toast.makeText(this,"Open Special app access → Display over other apps in Settings.",Toast.LENGTH_LONG).show();}
+        });
+        toggle("Enable floating banners", "banner_enabled", false);
+        toggle("Show message previews in floating banners", "banner_preview", false);
+        body("Banner previews may be visible to anyone looking at the screen. They are independent of lock-screen preview settings. Banners follow live widget source filters and do not appear for silent or Do Not Disturb-suppressed alerts.");
+        body("Banner display duration");
+        Spinner duration = new Spinner(this);
+        String[] choices={"12 seconds","30 seconds","Until I hide it"};
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        duration.setAdapter(adapter);
+        int secs=prefs.getInt("banner_seconds",12);
+        duration.setSelection(secs==0?2:secs==30?1:0);
+        duration.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                int value=position==2?0:position==1?30:12;
+                if(prefs.getInt("banner_seconds",12)!=value)prefs.edit().putInt("banner_seconds",value).apply();
+            }
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
+        layout.addView(duration);
+        button("Send sample floating banner", () -> FloatingBanners.test(this));
         heading("Lock screen widget", 22);
         body("One UI grouped our test notifications. This widget renders separate rows instead. Add it with Samsung Good Lock → LockStar → App widgets, if supported.");
         toggle("Enable live message widget", "widget_enabled", false);
@@ -109,7 +136,8 @@ public class MainActivity extends Activity {
     private void refresh() {
         status.setText("Listener: " + (SpotlightListener.connected ? "connected" : "not connected")
                 + "\nNotifications: " + (Spotlight.allowed(this) ? "allowed" : "not allowed")
-                + "\nMirroring: " + (prefs.getBoolean("enabled", false) ? "on" : "off"));
+                + "\nMirroring: " + (prefs.getBoolean("enabled", false) ? "on" : "off")
+                + "\nOverlay permission: " + (Settings.canDrawOverlays(this) ? "allowed" : "not allowed"));
         StringBuilder b = new StringBuilder("Recently observed channels:\n");
         if (SpotlightListener.observed.isEmpty()) b.append("None yet. Send a real message and refresh.");
         for(String s : SpotlightListener.observed) b.append(s).append('\n');
@@ -147,7 +175,7 @@ public class MainActivity extends Activity {
     }
     private void toggle(String label, String key, boolean def) {
         Switch w = new Switch(this); w.setText(label); w.setTextColor(ink); w.setTextSize(17); w.setMinHeight(dp(58));
-        w.setChecked(prefs.getBoolean(key, def)); w.setOnCheckedChangeListener((v,on) -> {prefs.edit().putBoolean(key,on).apply(); SpotlightWidget.updateAll(this); if (status != null && diagnostics != null) refresh();});
+        w.setChecked(prefs.getBoolean(key, def)); w.setOnCheckedChangeListener((v,on) -> {prefs.edit().putBoolean(key,on).apply(); SpotlightWidget.updateAll(this); if (key.startsWith("banner_")) FloatingBanners.reconcile(this); if (status != null && diagnostics != null) refresh();});
         layout.addView(w);
     }
     private EditText field(String label,String key) {

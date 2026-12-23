@@ -10,7 +10,7 @@ out=build/local
 mkdir -p "$out"/{gen,classes,dex}
 "$BUILD_TOOLS/aapt2" compile --dir app/src/main/res -o "$out/res.zip"
 "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest app/src/main/AndroidManifest.xml \
- --min-sdk-version 26 --target-sdk-version 35 --version-code 6 --version-name 0.6 \
+ --min-sdk-version 26 --target-sdk-version 35 --version-code 7 --version-name 0.7 \
  --java "$out/gen" -o "$out/unsigned.apk" "$out/res.zip"
 mapfile -t sources < <(find app/src/main/java "$out/gen" -name '*.java')
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -cp "$ANDROID_JAR" -d "$out/classes" "${sources[@]}"
@@ -20,5 +20,5 @@ cp "$out/unsigned.apk" "$out/with-dex.apk"
 (cd "$out/dex" && zip -q ../with-dex.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$out/with-dex.apk" "$out/aligned.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEYSTORE" --ks-key-alias androiddebugkey \
- --ks-pass pass:android --key-pass pass:android --out "$out/Message-Spotlight-v0.6.apk" "$out/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose "$out/Message-Spotlight-v0.6.apk"
+ --ks-pass pass:android --key-pass pass:android --out "$out/Message-Spotlight-v0.7.apk" "$out/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "$out/Message-Spotlight-v0.7.apk"
