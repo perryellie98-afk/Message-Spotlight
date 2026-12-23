@@ -1,10 +1,20 @@
-# Message Spotlight v0.1 — Android prototype
+# Message Spotlight v0.2 — Android prototype
 
-**Downloads:** [Installable APK](Message-Spotlight-v0.1.apk?raw=true) · [Source ZIP](Message-Spotlight-source.zip?raw=true)
+**Latest downloads:** [Installable APK v0.2](Message-Spotlight-v0.2.apk?raw=true) · [Source ZIP v0.2](Message-Spotlight-source-v0.2.zip?raw=true)
 
-> Experimental prototype. Compiled and signature-verified, but not yet tested on a physical Samsung device.
+[Previous APK v0.1](Message-Spotlight-v0.1.apk?raw=true)
 
-A small native Java Android app to make personal messages easier to notice on the Samsung lock screen. No root, ADB permissions, network access, accessibility service, or SMS read permission. Android 8+ (API 26), targeted at Android 15 / API 35. Tested at compile-time and with classifier tests, **not yet run on a physical Galaxy or emulator**.
+A small native Java Android app to make personal messages easier to notice on the Samsung lock screen. No root, ADB permissions, network access, accessibility service, or SMS read permission. Android 8+ (API 26), targeted at Android 15 / API 35. The v0.1 APK was installed and its sample notifications were tested on a Galaxy. The new v0.2 widget is compiled and signature-verified, but **has not been run on the Galaxy yet**.
+
+## New in v0.2: separate widget rows
+
+A physical Galaxy test confirmed that Samsung groups even unique notification group IDs. Instead of overriding SystemUI, version 0.2 adds an Android AppWidget that renders individual notification rows inside the widget itself. Samsung officially documents adding third-party widgets through Good Lock's LockStar module (availability varies by One UI version and device). The new widget can also be used on the home screen.
+
+**Try it:** update from v0.1 using the signed v0.2 APK (same app package and certificate). Open Message Spotlight and tap **Show four sample widget rows**. Install/update Good Lock and LockStar from Samsung's Galaxy Store. In LockStar open the lock-screen editor, tap LockStar / App widgets, choose Message Spotlight — individual messages, resize it to fit (four rows need sufficient height) and save. Lock the phone to inspect. If LockStar doesn't offer the widget, see whether it is available in the home-screen widget picker; this will help distinguish a Samsung host restriction from a widget issue.
+
+When testing live alerts, return the widget to live messages, grant notification access, enable the live widget, and send fresh text/Discord DM notifications. Enable mirrored system notifications separately only if you want duplicate notification reminders. Keep previews off initially. **The widget's separate preview switch can expose message contents on a locked screen, even if the source app's lock-screen notification setting hides previews.** It is opt-in and displays generic labels and times otherwise. The widget has no network permission and stores no message text to disk, but Android/LockStar hosts can cache rendered widget content. Changing settings clears the widget's live rows; it starts fresh with new notifications. The latest four active notifications are arranged into separate rows when the widget has sufficient space; smaller widgets display fewer. Grouped notifications inside the source app are still not split, and ordinary Samsung cards remain grouped. The lockscreen host placement and refresh behavior have not been tested on a real phone yet.
+
+Samsung widget guidance: https://www.samsung.com/levant/mobile-phone-buying-guide/what-are-widgets/
 
 ## Why a separate app?
 
@@ -33,7 +43,7 @@ The channels use normal importance with no sound/vibration by default (adjust th
 ## Privacy and limits
 Android notification-access permission allows visibility into notifications from many apps. This prototype filters package names immediately; it has no INTERNET permission, no analytics, no external dependencies and does not write message text to disk. By default Spotlight displays generic reminders; optional previews use text exposed by the original notification, held only in RAM by Spotlight and posted to Android's notification system. Android itself may retain its notification history. Original secret notifications are skipped. Redacted public versions hide preview content on a locked device when Android hides sensitive content. A user's Spotlight settings can differ from the original app, so keep previews off if unsure. Android may restrict/redact sensitive text such as OTPs; Spotlight does not bypass that. Channel metadata (including conversation/channel labels) is held temporarily in RAM, and settings store only flags and manually supplied channel IDs.
 
-This is a prototype, not an accessibility-critical or emergency notification replacement. Do not rely on it instead of the original messages, which remain in place. No real device testing has occurred. The experimental mode may still group, notifications may come late or be missed, and source pending intents may expire. The APK is signed using a locally generated prototype key; future independently signed builds require uninstalling this version first. The private signing key is not distributed. Do not disable device-wide security protections for the prototype.
+This is a prototype, not an accessibility-critical or emergency notification replacement. Do not rely on it instead of the original messages, which remain in place. Real-device testing of v0.1 confirmed that One UI still stacks sample notifications. Live widget testing has not occurred. The experimental mode may still group, notifications may come late or be missed, and source pending intents may expire. Widget row clicks and live lock-screen rendering also require real-device testing. The APK is signed using a locally generated prototype key; this v0.2 update uses the same prototype key as v0.1, but future independently signed builds require uninstalling this version first. The private signing key is not distributed. Do not disable device-wide security protections for the prototype.
 
 ## Build
 Option A: open this directory in Android Studio with SDK 35 and JDK 17+. Sync Gradle (Android Gradle Plugin 8.7.3), then Build > Build Bundle(s) / APK(s) > Build APK(s). There is no Gradle wrapper; use Android Studio's compatible Gradle installation (Gradle 8.9 for AGP 8.7).

@@ -18,7 +18,7 @@ public class SpotlightListener extends NotificationListenerService {
     };
 
     private static final class Entry {
-        String key, pkg, line, detail; Rules.Kind kind; long time; PendingIntent action;
+        String key, pkg, line, detail, widgetDetail; Rules.Kind kind; long time; PendingIntent action;
     }
     @Override public void onListenerConnected() {
         connected = true;
@@ -35,10 +35,12 @@ public class SpotlightListener extends NotificationListenerService {
     @Override public void onDestroy() {
         connected = false;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(change);
+        reset();
         super.onDestroy();
     }
     private void reset() {
         active.clear();
+        SpotlightWidget.setLive(this,Collections.emptyList());
         for (StatusBarNotification n : Spotlight.manager(this).getActiveNotifications()) {
             if (n.getTag() != null && n.getTag().startsWith(Spotlight.MIRROR_TAG))
                 Spotlight.manager(this).cancel(n.getTag(), n.getId());
@@ -68,7 +70,9 @@ public class SpotlightListener extends NotificationListenerService {
         Rules.Kind kind = Rules.classify(pkg, sms, channel, name, n.category, summary, ongoing,
                 n.visibility == Notification.VISIBILITY_SECRET || (rank.getChannel() != null && rank.getChannel().getLockscreenVisibility() == Notification.VISIBILITY_SECRET),
                 prefs.getString("dm_custom", ""), prefs.getString("sms_custom", ""));
-        if (!prefs.getBoolean("enabled", false) || !Spotlight.allowed(this)) return;
+        boolean mirror = prefs.getBoolean("enabled", false) && Spotlight.allowed(this);
+        boolean widget = prefs.getBoolean("widget_enabled", false);
+        if (!mirror && !widget) return;
         if (kind == Rules.Kind.NONE || (kind == Rules.Kind.DISCORD && !prefs.getBoolean("dm", true))
                 || (kind == Rules.Kind.TEXT && !prefs.getBoolean("sms", true))) {
             remove(sbn.getKey()); return;
@@ -85,9 +89,18 @@ public class SpotlightListener extends NotificationListenerService {
                 e.detail = title.isEmpty() ? text : title + (text.isEmpty() ? "" : " — " + text);
             }
         }
+        if (widget && prefs.getBoolean("widget_preview", false)) {
+            Bundle extras = n.extras;
+            if (extras != null) {
+                String title = safe(extras.getCharSequence(Notification.EXTRA_TITLE));
+                String body = safe(extras.getCharSequence(Notification.EXTRA_TEXT));
+                e.widgetDetail = title.isEmpty() ? body : title + (body.isEmpty() ? "" : " — " + body);
+            }
+        }
         active.remove(e.key);
         active.put(e.key, e);
-        publish(e.kind, e, true);
+        if (widget) refreshWidget();
+        if (mirror) publish(e.kind, e, true);
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn != null) remove(sbn.getKey());
@@ -95,8 +108,20 @@ public class SpotlightListener extends NotificationListenerService {
     private void remove(String key) {
         Entry old = active.remove(key);
         if (old == null || prefs == null) return;
+        refreshWidget();
+        if (!prefs.getBoolean("enabled", false)) return;
         if (prefs.getBoolean("individual", false)) Spotlight.manager(this).cancel(Spotlight.MIRROR_TAG + key, Spotlight.ID);
         else publish(old.kind, null, false);
+    }
+    private void refreshWidget() {
+        List<Entry> items = new ArrayList<>(active.values());
+        Collections.reverse(items);
+        List<SpotlightWidget.Row> rows = new ArrayList<>();
+        if (prefs.getBoolean("widget_enabled", false)) for (Entry e : items) {
+            String detail = e.widgetDetail == null || e.widgetDetail.isEmpty() ? "New message notification" : e.widgetDetail;
+            rows.add(new SpotlightWidget.Row(Spotlight.title(e.kind),detail,e.time,e.action));
+        }
+        SpotlightWidget.setLive(this,rows);
     }
     private boolean displayed(String tag) {
         for (StatusBarNotification n : Spotlight.manager(this).getActiveNotifications())

@@ -46,6 +46,16 @@ public class MainActivity extends Activity {
             else openSettings();
         });
         body("Notification access is broad. Spotlight only processes selected messaging notifications, never cancels originals, and has no internet permission.");
+        heading("Lock screen widget", 22);
+        body("One UI grouped our test notifications. This widget renders separate rows instead. Add it with Samsung Good Lock → LockStar → App widgets, if supported.");
+        toggle("Enable live message widget", "widget_enabled", false);
+        body("Privacy: widget previews may be visible to anyone on the locked screen, independently of normal notification privacy. Leave this off if you keep messages private.");
+        toggle("Show sender and message in widget", "widget_preview", false);
+        button("Show four sample widget rows", () -> {
+            SpotlightWidget.showDemo(this,true);
+            Toast.makeText(this,"Sample widget rows ready. Add the widget via LockStar.",Toast.LENGTH_LONG).show();
+        });
+        button("Return widget to live messages", () -> SpotlightWidget.showDemo(this,false));
         heading("Choose messages", 22);
         toggle("Enable Message Spotlight", "enabled", false);
         toggle("Discord direct messages", "dm", true);
@@ -118,7 +128,7 @@ public class MainActivity extends Activity {
     }
     private void toggle(String label, String key, boolean def) {
         Switch w = new Switch(this); w.setText(label); w.setTextColor(ink); w.setTextSize(17); w.setMinHeight(dp(58));
-        w.setChecked(prefs.getBoolean(key, def)); w.setOnCheckedChangeListener((v,on) -> {prefs.edit().putBoolean(key,on).apply(); if (status != null && diagnostics != null) refresh();});
+        w.setChecked(prefs.getBoolean(key, def)); w.setOnCheckedChangeListener((v,on) -> {prefs.edit().putBoolean(key,on).apply(); SpotlightWidget.updateAll(this); if (status != null && diagnostics != null) refresh();});
         layout.addView(w);
     }
     private EditText field(String label,String key) {

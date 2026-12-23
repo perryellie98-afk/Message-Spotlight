@@ -6,7 +6,7 @@
         <package android:name="com.samsung.android.messaging"/>
         <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
     </queries>
-    <application android:label="Message Spotlight" android:icon="@drawable/ic_spotlight"
+    <application android:label="Message Spotlight" android:icon="@drawable/ic_launcher"
         android:allowBackup="false" android:supportsRtl="true" android:theme="@style/AppTheme">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -15,5 +15,9 @@
             android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
+        <receiver android:name=".SpotlightWidget" android:label="Message Spotlight — individual messages" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/spotlight_widget_info"/>
+        </receiver>
     </application>
 </manifest>
