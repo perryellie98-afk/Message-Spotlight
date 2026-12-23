@@ -3,7 +3,7 @@ package com.messagespotlight.app;
 import java.util.Locale;
 
 final class Rules {
-    enum Kind { DISCORD, TEXT, NONE }
+    enum Kind { DISCORD, TEXT, OTHER, NONE }
     static final String DISCORD = "com.discord";
     static final String GOOGLE_SMS = "com.google.android.apps.messaging";
     static final String SAMSUNG_SMS = "com.samsung.android.messaging";
@@ -19,6 +19,14 @@ final class Rules {
         }
         return false;
     }
+    static boolean eligibleOther(String pkg, String self, boolean summary, boolean ongoing,
+                                 boolean secret, boolean clearable, boolean silent, boolean includeSilent,
+                                 boolean includeDiscordServer) {
+        if (pkg == null || pkg.isEmpty() || pkg.equals(self) || "android".equals(pkg)) return false;
+        if (summary || ongoing || secret || !clearable || (silent && !includeSilent)) return false;
+        return !DISCORD.equals(pkg) || includeDiscordServer;
+    }
+
     static Kind classify(String pkg, String defaultSms, String channel, String channelName,
                          String category, boolean summary, boolean ongoing, boolean secret,
                          String discordCustom, String smsCustom) {

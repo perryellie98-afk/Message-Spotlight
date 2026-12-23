@@ -14,12 +14,18 @@ public class SpotlightListener extends NotificationListenerService {
     private final Map<String, Entry> active = new LinkedHashMap<>();
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener change = (p, k) -> {
-        if ("widget_compact".equals(k) || "widget_translucent".equals(k) || "widget_two_columns".equals(k) || "widget_header".equals(k)) SpotlightWidget.updateAll(this);
+        if ("widget_compact".equals(k) || "widget_translucent".equals(k) || "widget_two_columns".equals(k) || "widget_header".equals(k) || "widget_tap_preview".equals(k)) SpotlightWidget.updateAll(this);
+        else if ("widget_priority".equals(k)) refreshWidget();
+        else if ("widget_excluded".equals(k)) {
+            Set<String> excluded = p.getStringSet("widget_excluded",Collections.emptySet());
+            active.values().removeIf(e->e.kind==Rules.Kind.OTHER && excluded.contains(e.pkg));
+            refreshWidget();
+        }
         else if (!"".equals(k)) reset();
     };
 
     private static final class Entry {
-        String key, pkg, line, detail, widgetDetail; Rules.Kind kind; long time; PendingIntent action;
+        String key, pkg, line, detail, widgetDetail, widgetTitle; Rules.Kind kind; long time; PendingIntent action;
     }
     @Override public void onListenerConnected() {
         connected = true;
@@ -56,32 +62,45 @@ public class SpotlightListener extends NotificationListenerService {
         if (prefs == null || sbn == null || !connected) return;
         String pkg = sbn.getPackageName();
         String sms = Telephony.Sms.getDefaultSmsPackage(this);
-        if (!Rules.DISCORD.equals(pkg) && !Rules.smsPackage(pkg, sms)) return;
+        boolean messageApp = Rules.DISCORD.equals(pkg) || Rules.smsPackage(pkg, sms);
+        boolean mirror = prefs.getBoolean("enabled", false) && Spotlight.allowed(this);
+        boolean widget = prefs.getBoolean("widget_enabled", false);
+        boolean allApps = widget && prefs.getBoolean("widget_all_apps",false);
+        if ((!mirror && !widget) || getPackageName().equals(pkg) || (!messageApp && !allApps)) return;
         Notification n = sbn.getNotification();
         String channel = n.getChannelId(), name = "";
         Ranking rank = new Ranking();
-        if (rankingMap != null && rankingMap.getRanking(sbn.getKey(), rank) && rank.getChannel() != null)
+        boolean ranked = rankingMap != null && rankingMap.getRanking(sbn.getKey(), rank);
+        if (ranked && rank.getChannel() != null)
             name = safe(rank.getChannel().getName());
         boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
-        boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
-        if (!summary) {
+        boolean ongoing = (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
+        boolean secret = n.visibility == Notification.VISIBILITY_SECRET || (ranked && rank.getChannel() != null && rank.getChannel().getLockscreenVisibility() == Notification.VISIBILITY_SECRET);
+        if (messageApp && !summary) {
             observed.add((Rules.DISCORD.equals(pkg) ? "Discord" : "Texts") + ": " + channel + " (" + name + "), category=" + n.category);
             while (observed.size() > 15) observed.remove(observed.iterator().next());
         }
         Rules.Kind kind = Rules.classify(pkg, sms, channel, name, n.category, summary, ongoing,
-                n.visibility == Notification.VISIBILITY_SECRET || (rank.getChannel() != null && rank.getChannel().getLockscreenVisibility() == Notification.VISIBILITY_SECRET),
+                secret,
                 prefs.getString("dm_custom", ""), prefs.getString("sms_custom", ""));
-        boolean mirror = prefs.getBoolean("enabled", false) && Spotlight.allowed(this);
-        boolean widget = prefs.getBoolean("widget_enabled", false);
-        if (!mirror && !widget) return;
-        if (kind == Rules.Kind.NONE || (kind == Rules.Kind.DISCORD && !prefs.getBoolean("dm", true))
+        if ((kind == Rules.Kind.DISCORD && !prefs.getBoolean("dm", true))
                 || (kind == Rules.Kind.TEXT && !prefs.getBoolean("sms", true))) {
             remove(sbn.getKey()); return;
         }
+        if (kind == Rules.Kind.NONE) {
+            boolean silent = ranked && rank.getImportance() < NotificationManager.IMPORTANCE_DEFAULT;
+            if (!allApps || !Rules.eligibleOther(pkg,getPackageName(),summary,ongoing,secret,sbn.isClearable(),silent,
+                    prefs.getBoolean("widget_include_silent",false),prefs.getBoolean("widget_discord_servers",false))
+                    || prefs.getStringSet("widget_excluded",Collections.emptySet()).contains(pkg)) {
+                remove(sbn.getKey()); return;
+            }
+            kind = Rules.Kind.OTHER;
+        }
         Entry e = new Entry();
         e.key = sbn.getKey(); e.pkg = pkg; e.kind = kind; e.time = sbn.getPostTime();
+        e.widgetTitle = kind == Rules.Kind.OTHER ? Spotlight.appLabel(this,pkg) : Spotlight.title(kind);
         e.action = n.contentIntent != null ? n.contentIntent : Spotlight.fallback(this, pkg, e.key.hashCode());
-        if (prefs.getBoolean("preview", false)) {
+        if (kind != Rules.Kind.OTHER && mirror && prefs.getBoolean("preview", false)) {
             Bundle extras = n.extras;
             if (extras != null) {
                 String title = safe(extras.getCharSequence(Notification.EXTRA_TITLE));
@@ -90,7 +109,7 @@ public class SpotlightListener extends NotificationListenerService {
                 e.detail = title.isEmpty() ? text : title + (text.isEmpty() ? "" : " — " + text);
             }
         }
-        if (widget && prefs.getBoolean("widget_preview", false)) {
+        if (widget && (kind == Rules.Kind.OTHER ? prefs.getBoolean("widget_other_preview", false) : prefs.getBoolean("widget_preview", false))) {
             Bundle extras = n.extras;
             if (extras != null) {
                 String title = safe(extras.getCharSequence(Notification.EXTRA_TITLE));
@@ -98,10 +117,12 @@ public class SpotlightListener extends NotificationListenerService {
                 e.widgetDetail = title.isEmpty() ? body : title + (body.isEmpty() ? "" : " — " + body);
             }
         }
+        Entry previous = active.get(e.key);
+        if (previous != null && previous.kind != e.kind) remove(e.key);
         active.remove(e.key);
         active.put(e.key, e);
         if (widget) refreshWidget();
-        if (mirror) publish(e.kind, e, true);
+        if (mirror && e.kind != Rules.Kind.OTHER) publish(e.kind, e, true);
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn != null) remove(sbn.getKey());
@@ -110,17 +131,19 @@ public class SpotlightListener extends NotificationListenerService {
         Entry old = active.remove(key);
         if (old == null || prefs == null) return;
         refreshWidget();
-        if (!prefs.getBoolean("enabled", false)) return;
+        if (old.kind == Rules.Kind.OTHER || !prefs.getBoolean("enabled", false)) return;
         if (prefs.getBoolean("individual", false)) Spotlight.manager(this).cancel(Spotlight.MIRROR_TAG + key, Spotlight.ID);
         else publish(old.kind, null, false);
     }
     private void refreshWidget() {
         List<Entry> items = new ArrayList<>(active.values());
         Collections.reverse(items);
+        if (prefs.getBoolean("widget_all_apps",false) && prefs.getBoolean("widget_priority",true))
+            items.sort(Comparator.comparingInt(e -> e.kind == Rules.Kind.OTHER ? 1 : 0));
         List<SpotlightWidget.Row> rows = new ArrayList<>();
         if (prefs.getBoolean("widget_enabled", false)) for (Entry e : items) {
-            String detail = e.widgetDetail == null || e.widgetDetail.isEmpty() ? "New message notification" : e.widgetDetail;
-            rows.add(new SpotlightWidget.Row(Spotlight.title(e.kind),detail,e.time,e.action));
+            String detail = e.widgetDetail == null || e.widgetDetail.isEmpty() ? (e.kind==Rules.Kind.OTHER?"New notification":"New message notification") : e.widgetDetail;
+            rows.add(new SpotlightWidget.Row(e.widgetTitle,detail,e.time,e.action,e.pkg,e.kind==Rules.Kind.OTHER,e.key));
         }
         SpotlightWidget.setLive(this,rows);
     }

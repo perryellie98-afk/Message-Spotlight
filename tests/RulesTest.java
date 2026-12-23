@@ -8,6 +8,11 @@ public class RulesTest {
         if (wanted != actual) throw new AssertionError("Expected " + wanted + " but got " + actual + " for " + pkg + ":" + id);
         count++;
     }
+    static void other(boolean wanted,String pkg,boolean summary,boolean ongoing,boolean secret,boolean clearable,boolean silent,boolean includeSilent,boolean includeDiscord) {
+        boolean actual=Rules.eligibleOther(pkg,"com.messagespotlight.app",summary,ongoing,secret,clearable,silent,includeSilent,includeDiscord);
+        if(actual!=wanted) throw new AssertionError("other-app eligibility for "+pkg);
+        count++;
+    }
     public static void main(String[] args) {
         var dm=Rules.Kind.DISCORD; var sms=Rules.Kind.TEXT; var no=Rules.Kind.NONE;
         String d=Rules.DISCORD,g=Rules.GOOGLE_SMS,s=Rules.SAMSUNG_SMS;
@@ -28,6 +33,17 @@ public class RulesTest {
         expect(no,"other",g,"directMessages","Direct messages","msg",false,false,false,"","");
         expect(no,s,s,"incoming","Messages","msg",true,false,false,"","");
         expect(no,g,g,"incoming","Messages","msg",false,false,true,"","");
+        other(true,"com.google.android.gm",false,false,false,true,false,false,false);
+        other(false,"com.messagespotlight.app",false,false,false,true,false,true,true);
+        other(false,"android",false,false,false,true,false,true,true);
+        other(false,"com.example",true,false,false,true,false,true,true);
+        other(false,"com.example",false,true,false,true,false,true,true);
+        other(false,"com.example",false,false,true,true,false,true,true);
+        other(false,"com.example",false,false,false,false,false,true,true);
+        other(false,"com.example",false,false,false,true,true,false,true);
+        other(true,"com.example",false,false,false,true,true,true,true);
+        other(false,d,false,false,false,true,false,true,false);
+        other(true,d,false,false,false,true,false,true,true);
         System.out.println("PASS: " + count + " classifier cases.");
     }
 }

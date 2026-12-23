@@ -45,13 +45,27 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
             else openSettings();
         });
-        body("Notification access is broad. Spotlight only processes selected messaging notifications, never cancels originals, and has no internet permission.");
+        body("Notification access is broad. Spotlight processes eligible alerts from your chosen sources, never cancels originals, and has no internet permission.");
         heading("Lock screen widget", 22);
         body("One UI grouped our test notifications. This widget renders separate rows instead. Add it with Samsung Good Lock → LockStar → App widgets, if supported.");
         toggle("Enable live message widget", "widget_enabled", false);
+        toggle("Show alerts from all apps", "widget_all_apps", false);
+        toggle("Keep texts and DMs first", "widget_priority", true);
+        toggle("Include Discord server alerts in all-apps mode", "widget_discord_servers", false);
+        toggle("Include silent alerts from other apps", "widget_include_silent", false);
+        body("All-apps mode shows normal dismissible alerts from other apps in the widget only. Ongoing, summary, secret and Spotlight alerts are excluded. Original notifications are unchanged.");
+        body("Other apps may include sensitive information. By default only the app name and time are shown. Enabling other-app previews can reveal contents to anyone on the locked screen.");
+        toggle("Show other app notification previews", "widget_other_preview", false);
+        button("Open all active widget alerts", () -> startActivity(new Intent(this,AlertListActivity.class)));
+        button("Reset excluded apps", () -> {
+            prefs.edit().remove("widget_excluded").apply();
+            Toast.makeText(this,"Excluded apps restored for new alerts.",Toast.LENGTH_SHORT).show();
+        });
         toggle("Two-column widget layout", "widget_two_columns", true);
         toggle("Compact one-line widget rows", "widget_compact", true);
         toggle("Show widget heading", "widget_header", true);
+        toggle("Tap cards to expand preview", "widget_tap_preview", true);
+        body("Tap an alert to replace the grid with its preview. Close to return to the grid; Open app goes to the original alert. Read more opens the full available preview in Spotlight. If previews are off, content stays hidden.");
         toggle("Translucent widget cards", "widget_translucent", true);
         body("Two columns use one line per card. Turn off two columns to choose compact or detailed single-column cards. Turn off the heading for a shorter widget; it still shows a count when cards do not fit. Resize or move it in LockStar.");
         body("Privacy: widget previews may be visible to anyone on the locked screen, independently of normal notification privacy. Leave this off if you keep messages private.");

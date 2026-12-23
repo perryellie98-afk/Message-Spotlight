@@ -28,6 +28,14 @@ final class Spotlight {
     }
     static String channel(Rules.Kind kind) { return kind == Rules.Kind.DISCORD ? DM : SMS; }
     static String title(Rules.Kind kind) { return kind == Rules.Kind.DISCORD ? "Discord DM" : "Text message"; }
+    static String appLabel(Context c, String pkg) {
+        try {
+            CharSequence label = c.getPackageManager().getApplicationLabel(c.getPackageManager().getApplicationInfo(pkg,0));
+            if (label != null && !label.toString().trim().isEmpty()) return label.toString().trim();
+        } catch (PackageManager.NameNotFoundException | SecurityException ignored) {}
+        // Package visibility can hide the friendly label; show a recognizable package name instead.
+        return pkg;
+    }
     static PendingIntent fallback(Context c, String pkg, int request) {
         Intent launch = c.getPackageManager().getLaunchIntentForPackage(pkg);
         if (launch == null) launch = new Intent(c, MainActivity.class);
