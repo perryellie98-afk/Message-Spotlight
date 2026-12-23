@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
             else openSettings();
         });
-        body("Notification access is broad. Spotlight processes eligible alerts from your chosen sources, never cancels originals, and has no internet permission.");
+        body("Notification access is broad. Spotlight processes eligible alerts from your chosen sources, never dismisses originals unless you explicitly tap Clear, and has no internet permission.");
         heading("Lock screen widget", 22);
         body("One UI grouped our test notifications. This widget renders separate rows instead. Add it with Samsung Good Lock → LockStar → App widgets, if supported.");
         toggle("Enable live message widget", "widget_enabled", false);
@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         toggle("Compact one-line widget rows", "widget_compact", true);
         toggle("Show widget heading", "widget_header", true);
         toggle("Tap cards to expand preview", "widget_tap_preview", true);
-        body("Tap an alert to replace the grid with its preview. Close to return to the grid; Open app goes to the original alert. Read more opens the full available preview in Spotlight. If previews are off, content stays hidden.");
+        body("Tap an alert to replace the grid with its preview. Close returns to the grid; Open goes to the original alert. More opens the full available preview in Spotlight. Clear dismisses that original notification; use the full alert list to clear all captured alerts. If previews are off, content stays hidden.");
         toggle("Translucent widget cards", "widget_translucent", true);
         body("Two columns use one line per card. Turn off two columns to choose compact or detailed single-column cards. Turn off the heading for a shorter widget; it still shows a count when cards do not fit. Resize or move it in LockStar.");
         body("Privacy: widget previews may be visible to anyone on the locked screen, independently of normal notification privacy. Leave this off if you keep messages private.");

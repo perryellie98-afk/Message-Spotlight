@@ -13,6 +13,11 @@ public class RulesTest {
         if(actual!=wanted) throw new AssertionError("other-app eligibility for "+pkg);
         count++;
     }
+    static void dismiss(boolean wanted,boolean captured,long expected,long saved,long actual,boolean clearable,boolean secret,boolean protectedType) {
+        if(Rules.canDismiss(captured,expected,saved,actual,clearable,secret,protectedType)!=wanted)
+            throw new AssertionError("dismiss guard");
+        count++;
+    }
     public static void main(String[] args) {
         var dm=Rules.Kind.DISCORD; var sms=Rules.Kind.TEXT; var no=Rules.Kind.NONE;
         String d=Rules.DISCORD,g=Rules.GOOGLE_SMS,s=Rules.SAMSUNG_SMS;
@@ -44,6 +49,13 @@ public class RulesTest {
         other(true,"com.example",false,false,false,true,true,true,true);
         other(false,d,false,false,false,true,false,true,false);
         other(true,d,false,false,false,true,false,true,true);
-        System.out.println("PASS: " + count + " classifier cases.");
+        dismiss(true,true,10,10,10,true,false,false);
+        dismiss(false,false,10,10,10,true,false,false);
+        dismiss(false,true,10,11,10,true,false,false);
+        dismiss(false,true,10,10,11,true,false,false);
+        dismiss(false,true,10,10,10,false,false,false);
+        dismiss(false,true,10,10,10,true,true,false);
+        dismiss(false,true,10,10,10,true,false,true);
+        System.out.println("PASS: " + count + " classifier/dismissal guard cases.");
     }
 }

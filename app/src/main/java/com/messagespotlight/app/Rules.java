@@ -19,6 +19,12 @@ final class Rules {
         }
         return false;
     }
+    static boolean canDismiss(boolean captured,long expected,long capturedWhen,long actualWhen,
+                              boolean clearable,boolean secret,boolean protectedType) {
+        return captured && expected==capturedWhen && expected==actualWhen
+                && clearable && !secret && !protectedType;
+    }
+
     static boolean eligibleOther(String pkg, String self, boolean summary, boolean ongoing,
                                  boolean secret, boolean clearable, boolean silent, boolean includeSilent,
                                  boolean includeDiscordServer) {

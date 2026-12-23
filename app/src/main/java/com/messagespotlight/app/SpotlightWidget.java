@@ -9,19 +9,23 @@ import android.net.Uri;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 import java.util.*;
 
 public class SpotlightWidget extends AppWidgetProvider {
     static final class Row {
         final String title, detail, pkg, key;
-        final boolean other;
+        final boolean other, clearable;
         final long time;
         final PendingIntent action;
         Row(String title, String detail, long time, PendingIntent action) {
-            this(title,detail,time,action,"",false,"sample:"+detail);
+            this(title,detail,time,action,"",false,"sample:"+detail,true);
         }
         Row(String title,String detail,long time,PendingIntent action,String pkg,boolean other,String key) {
-            this.title=title; this.detail=detail; this.time=time; this.action=action; this.pkg=pkg; this.other=other; this.key=key;
+            this(title,detail,time,action,pkg,other,key,true);
+        }
+        Row(String title,String detail,long time,PendingIntent action,String pkg,boolean other,String key,boolean clearable) {
+            this.title=title; this.detail=detail; this.time=time; this.action=action; this.pkg=pkg; this.other=other; this.key=key; this.clearable=clearable;
         }
     }
     private static final int[] ROW = {R.id.row1,R.id.row2,R.id.row3,R.id.row4};
@@ -32,6 +36,15 @@ public class SpotlightWidget extends AppWidgetProvider {
     private static final Map<Integer,String> expanded = new HashMap<>();
     private static final String EXPAND = "com.messagespotlight.app.EXPAND_WIDGET";
     private static final String CLOSE = "com.messagespotlight.app.CLOSE_WIDGET";
+    private static final String CLEAR = "com.messagespotlight.app.CLEAR_WIDGET_ALERT";
+    private static final Set<String> demoCleared = new HashSet<>();
+    private static PendingIntent clearAction(Context c,int id,Row row) {
+        Intent intent = new Intent(c,SpotlightWidget.class).setAction(CLEAR)
+                .setData(Uri.parse("spotlight://widget/"+id+"/clear"))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
+                .putExtra("key",row.key).putExtra("when",row.time).putExtra("demo",demo);
+        return PendingIntent.getBroadcast(c,id*31+12,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+    }
 
     private static PendingIntent previewAction(Context c,int id,int slot,String action,String key) {
         Intent intent = new Intent(c,SpotlightWidget.class).setAction(action)
@@ -41,12 +54,29 @@ public class SpotlightWidget extends AppWidgetProvider {
     }
     @Override public void onReceive(Context c,Intent intent) {
         String action = intent.getAction();
-        if (EXPAND.equals(action) || CLOSE.equals(action)) {
+        if (EXPAND.equals(action) || CLOSE.equals(action) || CLEAR.equals(action)) {
             AppWidgetManager manager = AppWidgetManager.getInstance(c);
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,AppWidgetManager.INVALID_APPWIDGET_ID);
             boolean known=false;
             for(int own:manager.getAppWidgetIds(new ComponentName(c,SpotlightWidget.class))) if(own==id) known=true;
             if (!known) return;
+            if (CLEAR.equals(action)) {
+                String key=intent.getStringExtra("key");
+                if (key==null || !key.equals(expanded.get(id)) || intent.getBooleanExtra("demo",false)!=demo) return;
+                if(demo) {
+                    demoCleared.add(key);
+                    expanded.remove(id);
+                    updateAll(c);
+                    return;
+                }
+                long time=intent.getLongExtra("when",-1);
+                for(Row row:currentRows(c)) if(key.equals(row.key) && row.time==time) {
+                    if(SpotlightListener.requestDismiss(Collections.singletonList(row))==0)
+                        Toast.makeText(c,"Alert could not be cleared",Toast.LENGTH_SHORT).show();
+                    return; // callback confirms removal; only then collapse
+                }
+                return;
+            }
             if (EXPAND.equals(action)) expanded.put(id,intent.getStringExtra("key"));
             else expanded.remove(id);
             render(c,manager,id);
@@ -72,6 +102,8 @@ public class SpotlightWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.preview_more,more);
         v.setOnClickPendingIntent(R.id.preview_body,more);
         v.setOnClickPendingIntent(R.id.preview_open,row.action==null?settings:row.action);
+        v.setViewVisibility(R.id.preview_clear,row.clearable?View.VISIBLE:View.GONE);
+        v.setOnClickPendingIntent(R.id.preview_clear,clearAction(c,id,row));
         manager.updateAppWidget(id,v);
     }
 
@@ -85,6 +117,7 @@ public class SpotlightWidget extends AppWidgetProvider {
     }
     static void showDemo(Context c, boolean show) {
         demo = show;
+        demoCleared.clear();
         expanded.clear();
         updateAll(c);
     }
@@ -119,6 +152,8 @@ public class SpotlightWidget extends AppWidgetProvider {
                 new Row("Discord DM","Sample from Jamie",System.currentTimeMillis()-60000,settings),
                 allApps ? new Row("Gmail","Sample email",System.currentTimeMillis()-120000,settings,"",true,"sample:gmail") : new Row("Text message","Sample from Morgan",System.currentTimeMillis()-120000,settings),
                 allApps ? new Row("Calendar","Sample reminder",System.currentTimeMillis()-180000,settings,"",true,"sample:calendar") : new Row("Discord DM","Sample from Riley",System.currentTimeMillis()-180000,settings));
+            rows = new ArrayList<>(rows);
+            rows.removeIf(row->demoCleared.contains(row.key));
         } else if (!enabled || !SpotlightListener.connected) rows = Collections.emptyList();
         String focus = expanded.get(id);
         if (tapPreview && focus != null) {
@@ -134,13 +169,13 @@ public class SpotlightWidget extends AppWidgetProvider {
         int rowsThatFit = height > 0 ? Math.max(1,(height-headerSpace)/(compact?32:53)) : 4;
         int max = Math.min(4,rowsThatFit*(twoColumns?2:1));
         int count = Math.min(max, rows.size());
-        if (!demo && enabled && SpotlightListener.connected && rows.isEmpty()) translucent = true;
+        if (rows.isEmpty() && (demo || (enabled && SpotlightListener.connected))) translucent = true;
         int layout = twoColumns ? (translucent ? R.layout.spotlight_widget_grid_translucent : R.layout.spotlight_widget_grid)
                 : compact ? (translucent ? R.layout.spotlight_widget_compact_translucent : R.layout.spotlight_widget_compact)
                 : (translucent ? R.layout.spotlight_widget_translucent : R.layout.spotlight_widget);
         RemoteViews v = new RemoteViews(c.getPackageName(),layout);
         v.setTextViewText(R.id.widget_header,(demo?"Sample alerts":allApps?"Alerts":"Messages") + (rows.isEmpty()?"":" · "+ count +"/"+rows.size()));
-        boolean emptyLive = !demo && enabled && SpotlightListener.connected && rows.isEmpty();
+        boolean emptyLive = rows.isEmpty() && (demo || (enabled && SpotlightListener.connected));
         v.setViewVisibility(R.id.widget_header,(!emptyLive && (showHeader || rows.size()>count))?View.VISIBLE:View.GONE);
         if (twoColumns) {
             v.setViewVisibility(R.id.grid_line1,count>0?View.VISIBLE:View.GONE);

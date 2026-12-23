@@ -34,6 +34,11 @@ public class AlertListActivity extends Activity {
     private Button button(String title,Runnable action) {
         Button b=new Button(this); b.setAllCaps(false);b.setText(title);b.setMinHeight(dp(48));b.setOnClickListener(v->action.run());return b;
     }
+    private void clear(List<SpotlightWidget.Row> rows) {
+        int count=SpotlightListener.requestDismiss(rows);
+        Toast.makeText(this,count>0?"Dismissal requested for "+count+" alert(s).":"No clearable alerts selected.",Toast.LENGTH_SHORT).show();
+        new Handler(Looper.getMainLooper()).postDelayed(()->{if(!isFinishing()&&!isDestroyed())draw();},400);
+    }
     private void draw() {
         list.removeAllViews();
         List<SpotlightWidget.Row> rows=SpotlightWidget.currentRows(this);
@@ -49,6 +54,13 @@ public class AlertListActivity extends Activity {
         list.addView(button("Refresh alerts",this::draw));
         if(focus!=null)list.addView(button("View all alerts",()->{getIntent().removeExtra("focus_key");draw();}));
         list.addView(button("Settings",()->startActivity(new Intent(this,MainActivity.class))));
+        if(focus==null && !rows.isEmpty()) {
+            List<SpotlightWidget.Row> snapshot=new ArrayList<>(rows);
+            list.addView(button("Clear all Spotlight alerts",()->new AlertDialog.Builder(this)
+                .setTitle("Clear captured alerts?")
+                .setMessage("Dismisses the original clearable notifications captured by Spotlight. It does not delete messages or clear notifications outside this list.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Clear alerts",(d,w)->clear(snapshot)).show()));
+        }
         list.addView(text("New alerts captured by Spotlight while enabled. Tap an alert to open its original app.",16));
         if(rows.isEmpty())list.addView(text("No active widget alerts. Send a fresh notification.",18));
         for(SpotlightWidget.Row row:rows) {
@@ -60,6 +72,7 @@ public class AlertListActivity extends Activity {
                     Toast.makeText(this,"Original alert is no longer available.",Toast.LENGTH_SHORT).show();
                 }
             }));
+            if(row.clearable)list.addView(button("Clear this notification",()->clear(Collections.singletonList(row))));
             if(row.other && !row.pkg.isEmpty())list.addView(button("Exclude "+row.title+" from widget",()->{
                 new AlertDialog.Builder(this).setTitle("Exclude "+row.title+"?")
                     .setMessage("Future alerts from this app will stay out of Spotlight only. Original notifications are unchanged. Reset exclusions in settings.")

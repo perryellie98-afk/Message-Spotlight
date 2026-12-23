@@ -9,6 +9,33 @@ import java.util.*;
 
 public class SpotlightListener extends NotificationListenerService {
     static volatile boolean connected;
+    private static SpotlightListener instance;
+    // Only dismiss explicitly selected keys that are still present, still clearable, and
+    // match the notification generation rendered in Spotlight. Never call cancelAllNotifications.
+    static int requestDismiss(Collection<SpotlightWidget.Row> selected) {
+        SpotlightListener service = instance;
+        if (!connected || service == null || service.prefs == null
+                || !service.prefs.getBoolean("widget_enabled",false) || selected.isEmpty()) return 0;
+        Map<String,Long> requested = new HashMap<>();
+        for (SpotlightWidget.Row row:selected) if(row.clearable) requested.put(row.key,row.time);
+        if(requested.isEmpty()) return 0;
+        try {
+            StatusBarNotification[] current = service.getActiveNotifications(requested.keySet().toArray(new String[0]));
+            ArrayList<String> keys = new ArrayList<>();
+            if(current != null) for(StatusBarNotification sbn: current) {
+                Entry e = service.active.get(sbn.getKey());
+                Long expected = requested.get(sbn.getKey());
+                Notification n = sbn.getNotification();
+                if(expected != null && Rules.canDismiss(e != null,expected.longValue(),e==null?-1:e.time,sbn.getPostTime(),
+                        sbn.isClearable(),n.visibility==Notification.VISIBILITY_SECRET,
+                        (n.flags & (Notification.FLAG_GROUP_SUMMARY|Notification.FLAG_ONGOING_EVENT|Notification.FLAG_FOREGROUND_SERVICE)) != 0))
+                    keys.add(sbn.getKey());
+            }
+            if(!keys.isEmpty()) service.cancelNotifications(keys.toArray(new String[0]));
+            // System onNotificationRemoved confirms the dismissal and updates Spotlight.
+            return keys.size();
+        } catch (SecurityException | IllegalStateException ex) { return 0; }
+    }
     // Metadata only, in memory. No message history or log uploads.
     static final LinkedHashSet<String> observed = new LinkedHashSet<>();
     private final Map<String, Entry> active = new LinkedHashMap<>();
@@ -25,9 +52,10 @@ public class SpotlightListener extends NotificationListenerService {
     };
 
     private static final class Entry {
-        String key, pkg, line, detail, widgetDetail, widgetTitle; Rules.Kind kind; long time; PendingIntent action;
+        String key, pkg, line, detail, widgetDetail, widgetTitle; Rules.Kind kind; long time; boolean clearable; PendingIntent action;
     }
     @Override public void onListenerConnected() {
+        instance = this;
         connected = true;
         Spotlight.channels(this);
         prefs = Spotlight.prefs(this);
@@ -35,11 +63,13 @@ public class SpotlightListener extends NotificationListenerService {
         reset(); // future messages only; do not reconstruct older notifications
     }
     @Override public void onListenerDisconnected() {
+        if (instance == this) instance = null;
         connected = false;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(change);
         reset();
     }
     @Override public void onDestroy() {
+        if (instance == this) instance = null;
         connected = false;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(change);
         reset();
@@ -97,7 +127,7 @@ public class SpotlightListener extends NotificationListenerService {
             kind = Rules.Kind.OTHER;
         }
         Entry e = new Entry();
-        e.key = sbn.getKey(); e.pkg = pkg; e.kind = kind; e.time = sbn.getPostTime();
+        e.key = sbn.getKey(); e.pkg = pkg; e.kind = kind; e.time = sbn.getPostTime(); e.clearable = sbn.isClearable();
         e.widgetTitle = kind == Rules.Kind.OTHER ? Spotlight.appLabel(this,pkg) : Spotlight.title(kind);
         e.action = n.contentIntent != null ? n.contentIntent : Spotlight.fallback(this, pkg, e.key.hashCode());
         if (kind != Rules.Kind.OTHER && mirror && prefs.getBoolean("preview", false)) {
@@ -143,7 +173,7 @@ public class SpotlightListener extends NotificationListenerService {
         List<SpotlightWidget.Row> rows = new ArrayList<>();
         if (prefs.getBoolean("widget_enabled", false)) for (Entry e : items) {
             String detail = e.widgetDetail == null || e.widgetDetail.isEmpty() ? (e.kind==Rules.Kind.OTHER?"New notification":"New message notification") : e.widgetDetail;
-            rows.add(new SpotlightWidget.Row(e.widgetTitle,detail,e.time,e.action,e.pkg,e.kind==Rules.Kind.OTHER,e.key));
+            rows.add(new SpotlightWidget.Row(e.widgetTitle,detail,e.time,e.action,e.pkg,e.kind==Rules.Kind.OTHER,e.key,e.clearable));
         }
         SpotlightWidget.setLive(this,rows);
     }
