@@ -1,0 +1,128 @@
+package com.messagespotlight.app;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.provider.Settings;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.*;
+import android.widget.*;
+
+public class MainActivity extends Activity {
+    private LinearLayout layout;
+    private TextView status, diagnostics;
+    private SharedPreferences prefs;
+    private final int ink = Color.rgb(47, 26, 40);
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = Spotlight.prefs(this);
+        Spotlight.channels(this);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int d = dp(20);
+        layout.setPadding(d,d,d,d);
+        scroll.addView(layout);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars());
+                scroll.setPadding(i.left,i.top,i.right,i.bottom);
+            }
+            return insets;
+        });
+        setContentView(scroll);
+        heading("Message Spotlight", 30);
+        body("Find your personal messages without digging through server alerts.");
+        status = body("");
+        heading("Permissions", 22);
+        button("1. Allow notification access", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        button("2. Allow Spotlight notifications", () -> {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
+            else openSettings();
+        });
+        body("Notification access is broad. Spotlight only processes selected messaging notifications, never cancels originals, and has no internet permission.");
+        heading("Choose messages", 22);
+        toggle("Enable Message Spotlight", "enabled", false);
+        toggle("Discord direct messages", "dm", true);
+        toggle("Text messages (Google / Samsung / default SMS)", "sms", true);
+        toggle("Individual cards (experimental)", "individual", false);
+        body("Off: one dedicated card per message type. On: try a card per original notification. Samsung may still bundle Spotlight cards.");
+        toggle("Include private message previews", "preview", false);
+        body("Off by default. If enabled, previews are held in memory and Android lock-screen privacy still applies. Never mirrors secret notifications.");
+        heading("Test on your phone", 22);
+        button("Send two sample message cards", () -> test(2));
+        button("Send four sample message cards", () -> test(4));
+        button("Clear sample cards", this::clearTests);
+        button("Spotlight notification settings", this::openSettings);
+        body("Test alerts are samples, not real messages. Lock the phone after sending them. Four cards test separate group IDs, as Individual cards mode does.");
+        heading("Advanced channel matching", 22);
+        body("If a real DM or text is missed, check the recent channel IDs below. Add only an ID you have verified belongs to that message type. Separate multiple IDs with commas.");
+        EditText dm = field("Extra Discord DM channel IDs", "dm_custom");
+        EditText sms = field("Extra text channel IDs", "sms_custom");
+        button("Save channel IDs", () -> {
+            prefs.edit().putString("dm_custom", dm.getText().toString().trim())
+                    .putString("sms_custom", sms.getText().toString().trim()).apply();
+            Toast.makeText(this, "Saved. Send a new test message.", Toast.LENGTH_SHORT).show();
+        });
+        diagnostics = body("");
+        button("Refresh connection and channel info", this::refresh);
+        body("Channel diagnostics are temporary and contain IDs and channel names, not message bodies. Android or Discord can reuse an original card; Spotlight cannot recover individual messages that never arrived as individual notifications.");
+    }
+    @Override public void onResume() { super.onResume(); if (status != null) refresh(); }
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
+        super.onRequestPermissionsResult(r,p,g); refresh();
+    }
+    private void refresh() {
+        status.setText("Listener: " + (SpotlightListener.connected ? "connected" : "not connected")
+                + "\nNotifications: " + (Spotlight.allowed(this) ? "allowed" : "not allowed")
+                + "\nMirroring: " + (prefs.getBoolean("enabled", false) ? "on" : "off"));
+        StringBuilder b = new StringBuilder("Recently observed channels:\n");
+        if (SpotlightListener.observed.isEmpty()) b.append("None yet. Send a real message and refresh.");
+        for(String s : SpotlightListener.observed) b.append(s).append('\n');
+        diagnostics.setText(b.toString());
+    }
+    private void openSettings() {
+        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+    }
+    private void test(int count) {
+        if (!Spotlight.allowed(this)) {
+            Toast.makeText(this,"Allow Spotlight notifications first.",Toast.LENGTH_LONG).show(); return;
+        }
+        clearTests();
+        PendingIntent p = PendingIntent.getActivity(this, 900, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        for (int i=0;i<count;i++) {
+            Rules.Kind kind = i%2==0 ? Rules.Kind.DISCORD : Rules.Kind.TEXT;
+            Spotlight.manager(this).notify(Spotlight.TEST_TAG, 900+i,
+                Spotlight.create(this, kind, "Sample message " + (i+1), "TEST ONLY — no real message.", 1, System.currentTimeMillis(), p, count == 4 ? "sample-group-" + i : null));
+        }
+        Toast.makeText(this,"Samples sent. Lock your phone to inspect.",Toast.LENGTH_LONG).show();
+    }
+    private void clearTests() {
+        for (int i=0;i<4;i++) Spotlight.manager(this).cancel(Spotlight.TEST_TAG,900+i);
+    }
+    private int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
+    private TextView body(String s) {
+        TextView t = new TextView(this); t.setText(s); t.setTextColor(ink); t.setTextSize(17); t.setPadding(0,dp(5),0,dp(10)); layout.addView(t); return t;
+    }
+    private void heading(String s, int size) {
+        TextView t = new TextView(this); t.setText(s); t.setTextColor(ink); t.setTextSize(size); t.setTypeface(null, Typeface.BOLD); t.setPadding(0,dp(15),0,dp(6)); layout.addView(t);
+    }
+    private void button(String label, Runnable action) {
+        Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(17); b.setMinHeight(dp(52)); b.setOnClickListener(v -> action.run()); layout.addView(b);
+    }
+    private void toggle(String label, String key, boolean def) {
+        Switch w = new Switch(this); w.setText(label); w.setTextColor(ink); w.setTextSize(17); w.setMinHeight(dp(58));
+        w.setChecked(prefs.getBoolean(key, def)); w.setOnCheckedChangeListener((v,on) -> {prefs.edit().putBoolean(key,on).apply(); if (status != null && diagnostics != null) refresh();});
+        layout.addView(w);
+    }
+    private EditText field(String label,String key) {
+        body(label);
+        EditText e = new EditText(this); e.setTextSize(17); e.setTextColor(ink); e.setText(prefs.getString(key,"")); e.setSingleLine(false); e.setMinHeight(dp(52)); layout.addView(e); return e;
+    }
+}
